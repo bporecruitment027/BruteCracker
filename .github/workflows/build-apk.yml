@@ -38,7 +38,26 @@ jobs:
           "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platforms;android-34" "build-tools;34.0.0"
 
       - name: Build APK
-        run: bash android/build-apk.sh
+        run: |
+          set +e
+          bash android/build-apk.sh > build.log 2>&1
+          rc=$?
+          cat build.log
+          if [ $rc -ne 0 ]; then
+            grep -E "error:|Error|FAILED|not found|No such file|Exception" build.log | head -n 25 | while IFS= read -r line; do
+              clean="$(printf '%s' "$line" | sed 's/%/%25/g; s/::/%3A%3A/g' | cut -c1-400)"
+              echo "::error title=APK build failed::$clean"
+            done
+            exit $rc
+          fi
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
