@@ -21,7 +21,13 @@ Everything runs **on-device and offline**: no network permission, no storage
 permission (hash/wordlist files are picked through the system picker),
 captures never leave the phone.
 
-## Get the APK — GitHub Actions (recommended)
+## Get the APK
+
+**Direct download:** [**brutecracker.apk** (latest rolling release)](https://github.com/bporecruitment027/BruteCracker/releases/download/android-latest/brutecracker.apk)
+— open it on your phone to install (Android 5.0+). The "latest" release is
+refreshed automatically by CI on every successful build.
+
+### Via GitHub Actions artifact
 
 Pushing this branch runs **`.github/workflows/build-apk.yml`**, which builds
 with `aapt2 + javac + d8 + zipalign + apksigner` (no Gradle/AndroidX needed)

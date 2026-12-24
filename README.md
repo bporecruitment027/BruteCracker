@@ -1,5 +1,10 @@
 # 🔓 BruteCracker
 
+> 📱 **Android APK:** [**Download `brutecracker.apk`**](https://github.com/bporecruitment027/BruteCracker/releases/download/android-latest/brutecracker.apk) — latest
+> build, direct download (Android 5.0+; open the file on your phone to
+> install). It's the same engine in a dependency-free Java app — see
+> [`android/`](android/README.md). CI refreshes this link on every build.
+
 **Offline WPA/WPA2 passphrase cracking for authorised pentesting.** Feed it a
 captured handshake or hashfile and a wordlist (or a small brute-force space) —
 it recovers the passphrase. No pip installs: pure Python 3.9+ standard library.
@@ -167,9 +172,10 @@ end-to-end server crack/brute jobs, and brute-force validation (<8-char and raw-
 ## Android APK
 
 `android/` contains a dependency-free Java port (same engine, WebView UI,
-works fully offline on-device). Download the sideloadable APK from the
-**Build Android APK** GitHub Actions run (`brutecracker-apk` artifact), or
-build locally with JDK 17 + Android SDK 34 via `bash android/build-apk.sh`.
+works fully offline on-device). **[Download the latest APK](https://github.com/bporecruitment027/BruteCracker/releases/download/android-latest/brutecracker.apk)**
+(rolling release, refreshed by CI on every successful build), or grab the
+**Build Android APK** Actions artifact, or build locally with JDK 17 +
+Android SDK 34 via `bash android/build-apk.sh`.
 See [`android/README.md`](android/README.md).
 
 ## Install (optional)

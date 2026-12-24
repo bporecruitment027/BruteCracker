@@ -12,7 +12,7 @@ on:
       - ".github/workflows/build-apk.yml"
 
 permissions:
-  contents: read
+  contents: write  # needed to publish the APK to the rolling release
 
 jobs:
   build-apk:
@@ -65,3 +65,20 @@ jobs:
           name: brutecracker-apk
           path: android/dist/brutecracker.apk
           if-no-files-found: error
+
+      # Publish to a rolling prerelease so the README has a permanent,
+      # direct download URL for the APK (retagged asset, not a new version).
+      - name: Publish APK to rolling release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="android-latest"
+          NOTES="Rolling BruteCracker Android build (debug-signed, sideloadable). Built by the Build Android APK workflow from commit $GITHUB_SHA — run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Requires Android 5.0+."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" android/dist/brutecracker.apk --clobber
+            gh release edit "$TAG" --notes "$NOTES"
+          else
+            gh release create "$TAG" android/dist/brutecracker.apk --title "BruteCracker APK (latest)" --notes "$NOTES" --prerelease --target "$GITHUB_SHA" \
+              || gh release upload "$TAG" android/dist/brutecracker.apk --clobber
+          fi
+          gh release view "$TAG" --json assets --jq '.assets[] | "\(.name) \(.size) bytes"'
