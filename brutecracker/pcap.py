@@ -19,7 +19,11 @@ from .models import Target
 
 LINKTYPE_ETHERNET = 1
 LINKTYPE_RAW_80211 = 105
-LINKTYPE_RADIOTAP = 119
+# libpcap LINKTYPE_IEEE802_11_RADIOTAP is 127 in the wire format. (119 is the
+# legacy Prism2 monitor format; confusing them made real radiotap captures -
+# airodump-ng .cap, hcxdumptool .pcapng - parse to zero handshakes.)
+LINKTYPE_RADIOTAP = 127
+LINKTYPE_PPI = 192
 
 
 def looks_like_pcap(data: bytes) -> bool:
@@ -156,7 +160,13 @@ def _handle_ethernet(collector: Collector, frame: bytes):
 def _feed_packet(collector: Collector, data: bytes, linktype: int):
     collector.frame_count += 1
     try:
-        if linktype == LINKTYPE_RADIOTAP:
+        if linktype == LINKTYPE_PPI:
+            if len(data) < 8:
+                return
+            plen = struct.unpack_from("<H", data, 2)[0]
+            if plen <= len(data):
+                _handle_80211(collector, data[plen:])
+        elif linktype == LINKTYPE_RADIOTAP:
             if len(data) < 8:
                 return
             rlen = struct.unpack_from("<H", data, 2)[0]

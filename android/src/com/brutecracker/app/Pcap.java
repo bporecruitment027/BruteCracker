@@ -16,7 +16,11 @@ public final class Pcap {
 
     private static final int LINKTYPE_ETHERNET = 1;
     private static final int LINKTYPE_RAW_80211 = 105;
-    private static final int LINKTYPE_RADIOTAP = 119;
+    // libpcap LINKTYPE_IEEE802_11_RADIOTAP is 127 on the wire. (119 is the
+    // legacy Prism2 monitor format; confusing them made real radiotap
+    // captures - airodump-ng .cap, hcxdumptool .pcapng - parse to nothing.)
+    private static final int LINKTYPE_RADIOTAP = 127;
+    private static final int LINKTYPE_PPI = 192;
 
     public static boolean looksLikePcap(byte[] data) {
         if (data.length < 4) return false;
@@ -205,7 +209,13 @@ public final class Pcap {
     private static void feedPacket(Collector collector, byte[] data, int linktype) {
         collector.frameCount++;
         try {
-            if (linktype == LINKTYPE_RADIOTAP) {
+            if (linktype == LINKTYPE_PPI) {
+                if (data.length < 8) return;
+                int plen = u16le(data, 2);
+                if (plen <= data.length) {
+                    handle80211(collector, Arrays.copyOfRange(data, plen, data.length));
+                }
+            } else if (linktype == LINKTYPE_RADIOTAP) {
                 if (data.length < 8) return;
                 int rlen = u16le(data, 2);
                 if (rlen > data.length) return;

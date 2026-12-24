@@ -96,7 +96,23 @@ class TestPcap(unittest.TestCase):
         # radiotap header: version(0) pad(0) len(8 LE) flags-present(4 zero)
         rt = b"\x00\x00\x08\x00\x00\x00\x00\x00"
         pkts = [rt + f for f in frames()]
-        targets, warnings = parse_pcap_bytes(classic_pcap(pkts, linktype=119))
+        # 127 is the literal wire value for radiotap (independent of the
+        # module constant, so a wrong constant can't self-confirm again).
+        targets, warnings = parse_pcap_bytes(classic_pcap(pkts, linktype=127))
+        self.assertTrue(targets, warnings)
+        self.assertIsNotNone(check_candidate("hunter123", group_targets(targets)))
+
+    def test_radiotap_linktype_constant_is_127(self):
+        # Regression guard: 119 is Prism; radiotap (airodump/hcxdumptool
+        # captures) is 127 in libpcap.
+        from brutecracker.pcap import LINKTYPE_RADIOTAP
+        self.assertEqual(LINKTYPE_RADIOTAP, 127)
+
+    def test_ppi_linktype(self):
+        # PPI header: version(0) flags(0) len(8 LE) dlt(105 LE), then 802.11
+        ppi = struct.pack("<BBHI", 0, 0, 8, 105)
+        pkts = [ppi + f for f in frames()]
+        targets, warnings = parse_pcap_bytes(classic_pcap(pkts, linktype=192))
         self.assertTrue(targets, warnings)
         self.assertIsNotNone(check_candidate("hunter123", group_targets(targets)))
 
