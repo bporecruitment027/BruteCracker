@@ -47,7 +47,7 @@ echo "== platform jar: $ANDROID_JAR"
 echo "== build-tools: $BUILD_TOOLS"
 
 rm -rf "$BUILD" "$DIST"
-mkdir -p "$BUILD" "$DIST"
+mkdir -p "$BUILD/dex" "$BUILD/classes" "$DIST"
 
 echo "== [1/5] compile + link resources"
 "$AAPT2" compile --dir "$ROOT/res" -o "$BUILD/res.zip"
