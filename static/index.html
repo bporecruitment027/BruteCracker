@@ -55,6 +55,7 @@ written permission to assess. It cracks captures you already made — it does no
     </div>
     <div id="inspectError"></div>
     <div id="targets"></div>
+    <div id="targetChoice" class="small hidden" style="margin-top:8px"></div>
   </section>
 
   <!-- STEP 2 · attack -->
@@ -68,6 +69,7 @@ written permission to assess. It cracks captures you already made — it does no
     <div id="wordlistPane">
       <label for="wordlistFile">Wordlist file</label>
       <input type="file" id="wordlistFile" accept=".txt,.lst,.dic">
+      <button type="button" id="pickWordlistBtn" class="hidden">📂 Choose wordlist file…</button>
       <div class="small muted" id="wordlistName"></div>
       <label>Mutation rules <span class="muted">(applied to each word — like hashcat rules)</span></label>
       <div class="rules" id="rulesBox"></div>

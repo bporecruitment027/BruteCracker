@@ -24,6 +24,34 @@ public class Bridge {
     private static final Map<String, Engine.CrackJob> JOBS =
             Collections.synchronizedMap(new HashMap<String, Engine.CrackJob>());
 
+    // Files picked natively (system picker -> bytes read in Java, see
+    // MainActivity). JS references them by id ("hash"/"wordlist") instead of
+    // pushing megabytes of base64 through the WebView bridge.
+    private static volatile byte[] pickedHashData = null;
+    private static volatile byte[] pickedWordlistData = null;
+    private static volatile String pickedHashName = "";
+    private static volatile String pickedWordlistName = "";
+    private static volatile String pickedHashError = null;
+    private static volatile String pickedWordlistError = null;
+    static volatile android.app.Activity hostActivity = null;
+    static volatile String pendingPickKind = null;
+
+    static synchronized void setPickedFile(String kind, byte[] data, String name, String error) {
+        if ("wordlist".equals(kind)) {
+            pickedWordlistData = data;
+            pickedWordlistName = name == null ? "" : name;
+            pickedWordlistError = error;
+        } else {
+            pickedHashData = data;
+            pickedHashName = name == null ? "" : name;
+            pickedHashError = error;
+        }
+    }
+
+    private static byte[] pickedData(String kind) {
+        return "wordlist".equals(kind) ? pickedWordlistData : pickedHashData;
+    }
+
     private static String errorJson(Exception e) {
         try {
             JSONObject o = new JSONObject();
@@ -44,10 +72,16 @@ public class Bridge {
         if (h.has("file_b64") && !h.isNull("file_b64")) {
             byte[] data = android.util.Base64.decode(h.optString("file_b64"), android.util.Base64.DEFAULT);
             parsed = Formats.detectAndParse(data, rawPmk);
+        } else if (h.has("file_id") && !h.isNull("file_id")) {
+            byte[] data = pickedData(h.optString("file_id", ""));
+            if (data == null) {
+                throw new Formats.FormatError("no handshake file chosen yet - tap the file box to pick one");
+            }
+            parsed = Formats.detectAndParse(data, rawPmk);
         } else if (h.has("text") && !h.isNull("text")) {
             parsed = Formats.detectAndParse(h.optString("text").getBytes(StandardCharsets.UTF_8), rawPmk);
         } else {
-            throw new Formats.FormatError("provide either `text` (hash lines) or `file_b64` (file)");
+            throw new Formats.FormatError("provide either `text` (hash lines) or `file_b64`/`file_id` (file)");
         }
         String ssid = h.optString("ssid", "");
         if (!ssid.isEmpty()) {
@@ -188,6 +222,19 @@ public class Bridge {
                     crackable.add(t);
                 }
             }
+            if (payload.has("target_index") && !payload.isNull("target_index")) {
+                int ti = payload.optInt("target_index", -1);
+                if (ti < 0 || ti >= parsed.targets.size()) {
+                    throw new Formats.FormatError("target_index " + ti + " out of range");
+                }
+                Target sel = parsed.targets.get(ti);
+                if (!((sel.essid != null && sel.essid.length > 0) || "pmk".equals(sel.kind) || sel.rawPmk)) {
+                    throw new Formats.FormatError("selected handshake #" + (ti + 1)
+                            + " has no ESSID - supply the SSID to crack it");
+                }
+                crackable = new ArrayList<Target>();
+                crackable.add(sel);
+            }
             if (crackable.isEmpty()) {
                 throw new Formats.FormatError("no crackable targets (a target without an ESSID "
                         + "cannot be cracked - supply the SSID)");
@@ -226,10 +273,18 @@ public class Bridge {
                     throw new Formats.FormatError("unknown rules: " + bad);
                 }
                 final List<String> words = new ArrayList<String>();
-                if (payload.has("wordlist_b64") && !payload.isNull("wordlist_b64")) {
-                    byte[] wl = android.util.Base64.decode(
+                byte[] wlBytes = null;
+                if (payload.has("wordlist_file_id") && !payload.isNull("wordlist_file_id")) {
+                    wlBytes = pickedData(payload.optString("wordlist_file_id", ""));
+                    if (wlBytes == null) {
+                        throw new Formats.FormatError("no wordlist chosen yet - tap Choose wordlist file");
+                    }
+                } else if (payload.has("wordlist_b64") && !payload.isNull("wordlist_b64")) {
+                    wlBytes = android.util.Base64.decode(
                             payload.optString("wordlist_b64"), android.util.Base64.DEFAULT);
-                    String text = new String(wl, StandardCharsets.UTF_8);
+                }
+                if (wlBytes != null) {
+                    String text = new String(wlBytes, StandardCharsets.UTF_8);
                     String[] lines = text.split("\n", -1);
                     for (String ln : lines) {
                         String w = ln.endsWith("\r") ? ln.substring(0, ln.length() - 1) : ln;
@@ -239,7 +294,7 @@ public class Bridge {
                     JSONArray arr = payload.getJSONArray("words");
                     for (int i = 0; i < arr.length(); i++) words.add(arr.getString(i));
                 } else {
-                    throw new Formats.FormatError("wordlist mode needs `wordlist_b64` or `words`");
+                    throw new Formats.FormatError("wordlist mode needs a wordlist file or `words`");
                 }
                 final long fStart = start;
                 final Long fLimit = limit;
@@ -337,6 +392,50 @@ public class Bridge {
             job.stop();
             JSONObject o = new JSONObject();
             o.put("ok", true);
+            return o.toString();
+        } catch (Exception e) {
+            return errorJson(e);
+        }
+    }
+
+    /** Launch the system document picker; bytes are read natively in
+     *  MainActivity and announced back via window.onNativeFilePicked. */
+    @JavascriptInterface
+    public String pickFile(String kind) {
+        final android.app.Activity act = hostActivity;
+        if (act == null) return "{\"error\":\"native picker unavailable\"}";
+        final String k = "wordlist".equals(kind) ? "wordlist" : "hash";
+        pendingPickKind = k;
+        act.runOnUiThread(new Runnable() {
+            public void run() {
+                try {
+                    android.content.Intent intent =
+                            new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT);
+                    intent.addCategory(android.content.Intent.CATEGORY_OPENABLE);
+                    intent.setType("*/*");
+                    act.startActivityForResult(intent, MainActivity.PICK_FILE_REQUEST);
+                } catch (Exception e) {
+                    setPickedFile(k, null, "", "could not open file picker: " + e.getMessage());
+                    MainActivity.notifyFilePicked(k);
+                }
+            }
+        });
+        return "{}";
+    }
+
+    @JavascriptInterface
+    public String getFileMeta(String kind) {
+        try {
+            JSONObject o = new JSONObject();
+            boolean wl = "wordlist".equals(kind);
+            String err = wl ? pickedWordlistError : pickedHashError;
+            byte[] data = pickedData(kind);
+            if (data == null) {
+                o.put("error", err != null ? err : "no file chosen yet");
+                return o.toString();
+            }
+            o.put("name", wl ? pickedWordlistName : pickedHashName);
+            o.put("size", data.length);
             return o.toString();
         } catch (Exception e) {
             return errorJson(e);

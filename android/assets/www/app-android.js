@@ -10,6 +10,7 @@ const DEFAULT_RULES = ["identity","lower","capitalize","append123","append_digit
 
 let state = {
   hashFileB64: null, hashFileName: "", wordlistB64: null, wordlistName: "",
+  hashNative: false, wordlistNative: false, targetIndex: null,
   demoWords: false, inspected: null, jobId: null, pollTimer: null, mode: "wordlist",
   resumeOffset: null,
 };
@@ -18,6 +19,24 @@ function esc(s){return String(s ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"
 function fmtInt(n){return Number(n||0).toLocaleString();}
 function fmtDur(s){ if(s==null||!isFinite(s)) return "—"; s=Math.round(s); const Y=31557600; if(s>=Y){const y=s/Y; return (y>=10?Math.round(y):y.toFixed(1))+" years";} if(s>=86400) return Math.round(s/86400)+" days"; if(s>=3600) return Math.round(s/3600)+"h"; const m=Math.floor(s/60); if(m>=1) return m+"m "+(s%60)+"s"; return s+"s"; }
 function readB64(file){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(",")[1]);r.onerror=rej;r.readAsDataURL(file);});}
+function fmtSize(n){ return n>=1048576 ? (n/1048576).toFixed(2)+" MiB" : (n/1024).toFixed(1)+" KiB"; }
+// Android APK: pick files natively (bytes stay in Java - no giant base64
+// strings through the WebView, and the system picker isn't MIME-filtered).
+const androidNativePick = typeof AndroidBridge!=="undefined" && !!AndroidBridge && typeof AndroidBridge.pickFile==="function";
+function chooseHashFile(){ if(androidNativePick){ try{ AndroidBridge.pickFile("hash"); return; }catch(e){} } $("hashFile").click(); }
+function chooseWordlistFile(){ if(androidNativePick){ try{ AndroidBridge.pickFile("wordlist"); return; }catch(e){} } $("wordlistFile").click(); }
+window.onNativeFilePicked=function(kind){
+  let meta=null;
+  try{ meta=JSON.parse(AndroidBridge.getFileMeta(kind)); }catch(e){}
+  if(!meta || meta.error){ showError(kind==="wordlist"?"crackError":"inspectError", (meta&&meta.error)||"could not read that file"); return; }
+  if(kind==="wordlist"){
+    state.wordlistNative=true; state.wordlistB64=null; state.wordlistName=meta.name; state.demoWords=false;
+    $("wordlistName").textContent=`${meta.name} (${fmtSize(meta.size)})`;
+  }else{
+    state.hashNative=true; state.hashFileB64=null; state.hashFileName=meta.name; state.targetIndex=null;
+    $("hashFileName").textContent=`${meta.name} (${fmtSize(meta.size)})`;
+  }
+};
 // Android APK: the "server" is the native Java engine behind AndroidBridge.
 function bridgeCall(raw){
   let d; try{ d=JSON.parse(raw); }catch(e){ throw new Error("native bridge error"); }
@@ -46,18 +65,23 @@ function setTab(which){
 }
 $("tabPaste").onclick=()=>setTab("paste");
 $("tabFile").onclick=()=>setTab("file");
-$("dropzone").onclick=()=>$("hashFile").click();
+$("dropzone").onclick=()=>chooseHashFile();
 ["dragenter","dragover"].forEach(ev=>$("dropzone").addEventListener(ev,e=>{e.preventDefault();$("dropzone").classList.add("over");}));
 ["dragleave","drop"].forEach(ev=>$("dropzone").addEventListener(ev,e=>{e.preventDefault();$("dropzone").classList.remove("over");}));
 $("dropzone").addEventListener("drop",e=>{const f=e.dataTransfer.files[0]; if(f) setHashFile(f);});
 $("hashFile").addEventListener("change",e=>{if(e.target.files[0]) setHashFile(e.target.files[0]);});
-async function setHashFile(f){ state.hashFileB64=await readB64(f); state.hashFileName=f.name; $("hashFileName").textContent=`${f.name} (${(f.size/1024).toFixed(1)} KiB)`; }
+async function setHashFile(f){ state.hashFileB64=await readB64(f); state.hashFileName=f.name; state.hashNative=false; state.targetIndex=null; $("hashFileName").textContent=`${f.name} (${(f.size/1024).toFixed(1)} KiB)`; }
+$("hashText").addEventListener("input",()=>{ state.targetIndex=null; if(state.inspected) renderTargetChoice(); });
 
 function hashPayload(){
   const ssid=$("ssidOverride").value.trim()||undefined;
   const raw_pmk=$("rawPmk").checked;
-  if(state.hashFileB64 && !$("paneFile").classList.contains("hidden"))
-    return {file_b64:state.hashFileB64, filename:state.hashFileName, ssid, raw_pmk};
+  if(!$("paneFile").classList.contains("hidden")){
+    if(state.hashNative && androidNativePick)
+      return {file_id:"hash", filename:state.hashFileName, ssid, raw_pmk};
+    if(state.hashFileB64)
+      return {file_b64:state.hashFileB64, filename:state.hashFileName, ssid, raw_pmk};
+  }
   return {text:$("hashText").value, ssid, raw_pmk};
 }
 
@@ -65,14 +89,15 @@ function hashPayload(){
 async function inspect(){
   showError("inspectError","");
   const d=await postJSON("/api/inspect",hashPayload());
-  state.inspected=d;
+  state.inspected=d; state.targetIndex=null;
   $("inspectSummary").textContent=`${d.count} target(s) found`;
   $("exportBtn").disabled=!d.count;
   $("startBtn").disabled=!d.targets.some(t=>t.essid||t.kind==="pmk"||t.raw_pmk);
   $("targets").innerHTML =
     (d.warnings||[]).map(w=>`<div class="small muted">⚠ ${esc(w)}</div>`).join("") +
-    d.targets.map(t=>`
-      <div class="target">
+    d.targets.map((t,i)=>`
+      <div class="target" data-target-idx="${i}">
+        <button type="button" class="chooseTarget small" data-idx="${i}">🎯 Crack only this one</button>
         <span class="kind ${esc(t.kind)}">${esc(t.kind.toUpperCase())}</span>
         <strong>${esc(t.essid||"(no ESSID — supply SSID above)")}</strong>
         <div class="mono muted">AP ${esc(t.mac_ap)} · STA ${esc(t.mac_sta)}</div>
@@ -81,7 +106,24 @@ async function inspect(){
         <div class="small muted">source: ${esc(t.source)} · message-pair ${esc(t.message_pair)} · WPA${t.keyver===1?" (MD5 MIC)":" (SHA1 MIC)"}</div>
         ${(t.notes||[]).map(n=>`<div class="small" style="color:#f0c987">note: ${esc(n)}</div>`).join("")}
       </div>`).join("");
+  document.querySelectorAll(".chooseTarget").forEach(b=>{ b.onclick=()=>{ state.targetIndex=parseInt(b.dataset.idx,10); renderTargetChoice(); }; });
+  renderTargetChoice();
   return d;
+}
+function renderTargetChoice(){
+  const box=$("targetChoice"); if(!box) return;
+  const n=state.inspected ? state.inspected.targets.length : 0;
+  if(!n){ box.classList.add("hidden"); box.innerHTML=""; return; }
+  box.classList.remove("hidden");
+  document.querySelectorAll("#targets .target").forEach((el,i)=>{
+    el.style.outline = (state.targetIndex===i) ? "2px solid #e8a33d" : "";
+    el.style.outlineOffset = "2px";
+  });
+  box.innerHTML = state.targetIndex==null
+    ? `<span>🔎 ${n} handshake(s) detected. Cracking tries <strong>all</strong> of them (grouped by ESSID) — or tap <em>“Crack only this one”</em> on a card to target a single handshake.</span>`
+    : `<span>🎯 Cracking <strong>only handshake #${state.targetIndex+1}</strong> of ${n}.</span> <button id="clearTargetChoice" type="button" class="small">Crack all instead</button>`;
+  const clr=$("clearTargetChoice");
+  if(clr) clr.onclick=()=>{ state.targetIndex=null; renderTargetChoice(); };
 }
 $("inspectBtn").onclick=()=>inspect().catch(e=>showError("inspectError",e.message));
 $("exportBtn").onclick=()=>{
@@ -115,9 +157,14 @@ function setMode(m){
 }
 $("wordlistFile").addEventListener("change",async e=>{
   const f=e.target.files[0]; if(!f) return;
-  state.wordlistB64=await readB64(f); state.wordlistName=f.name; state.demoWords=false;
+  state.wordlistB64=await readB64(f); state.wordlistName=f.name; state.demoWords=false; state.wordlistNative=false;
   $("wordlistName").textContent=`${f.name} (${(f.size/1024).toFixed(1)} KiB)`;
 });
+if(androidNativePick){
+  const wf=$("wordlistFile"), btn=$("pickWordlistBtn");
+  if(wf) wf.style.display="none";
+  if(btn){ btn.classList.remove("hidden"); btn.onclick=()=>chooseWordlistFile(); }
+}
 const CHARSET_SIZES={digits:10,lower:26,upper:26,lower_digits:36,alpha:52,alnum:62,printable:94};
 function updateBruteEstimate(){
   const n=CHARSET_SIZES[$("charset").value]||0;
@@ -163,10 +210,12 @@ async function startCrack(){
   try{
     if(!state.inspected) await inspect();
     const payload={hash:hashPayload(), mode:state.mode};
+    if(state.targetIndex!=null) payload.target_index=state.targetIndex;
     if(state.mode==="wordlist"){
       payload.rules=selectedRules();
       if(!payload.rules.length) throw new Error("pick at least one mutation rule (identity = plain wordlist)");
       if(state.demoWords) payload.words=DEMO_WORDS;
+      else if(state.wordlistNative && androidNativePick) payload.wordlist_file_id="wordlist";
       else if(state.wordlistB64) payload.wordlist_b64=state.wordlistB64;
       else throw new Error("choose a wordlist file first (or click “Load demo”)");
     }else{
@@ -241,14 +290,14 @@ $("benchmarkBtn").onclick=async()=>{
 };
 $("demoBtn").onclick=async()=>{
   setTab("paste"); $("hashText").value=DEMO_HASH; $("ssidOverride").value="";
-  state.hashFileB64=null; state.demoWords=true; state.wordlistB64=null;
+  state.hashFileB64=null; state.hashNative=false; state.wordlistNative=false; state.targetIndex=null; state.demoWords=true; state.wordlistB64=null;
   $("wordlistName").textContent="built-in demo wordlist (hunter is in it — try the append123 rule)";
   document.querySelectorAll("#rulesBox input").forEach(i=>{ i.checked=["identity","append123"].includes(i.value); });
   try{ await inspect(); }catch(e){ showError("inspectError",e.message); }
 };
 $("demoBruteBtn").onclick=async()=>{
   setTab("paste"); $("hashText").value=DEMO_BRUTE_HASH; $("ssidOverride").value=""; $("rawPmk").checked=false;
-  state.hashFileB64=null; state.demoWords=false; state.wordlistB64=null;
+  state.hashFileB64=null; state.hashNative=false; state.wordlistNative=false; state.targetIndex=null; state.demoWords=false; state.wordlistB64=null;
   setMode("brute"); $("charset").value="digits"; $("minLen").value="8"; $("maxLen").value="8"; $("bruteStart").value="0";
   updateBruteEstimate();
   try{ await inspect(); }catch(e){ showError("inspectError",e.message); }

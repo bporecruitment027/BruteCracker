@@ -133,6 +133,20 @@ class Handler(BaseHTTPRequestHandler):
         payload = self._read_json()
         targets, warnings = _decode_payload(payload.get("hash") or payload)
         crackable = [t for t in targets if t.essid or t.kind == "pmk" or t.raw_pmk]
+        # Optional: crack only the handshake the user picked in the UI
+        # (index into the /api/inspect list for the same input).
+        ti = payload.get("target_index")
+        if ti is not None:
+            try:
+                ti = int(ti)
+            except (TypeError, ValueError):
+                raise FormatError("target_index must be an integer")
+            if ti < 0 or ti >= len(targets):
+                raise FormatError(f"target_index {ti} out of range (0..{len(targets) - 1})")
+            sel = targets[ti]
+            if not (sel.essid or sel.kind == "pmk" or sel.raw_pmk):
+                raise FormatError("selected handshake has no ESSID - supply the SSID to crack it")
+            crackable = [sel]
         if not crackable:
             raise FormatError("no crackable targets (a target without an ESSID "
                               "cannot be cracked — supply the SSID)")

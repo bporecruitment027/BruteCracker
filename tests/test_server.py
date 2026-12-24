@@ -163,5 +163,31 @@ class TestServer(unittest.TestCase):
         self.assertEqual(ctx.exception.code, 400)
 
 
+    def test_crack_target_index_selects_one(self):
+        text = "\n".join(t.to_22000() for t in demo_targets())
+        job = self._post("/api/crack", {
+            "hash": {"text": text}, "mode": "wordlist",
+            "words": ["hunter"], "rules": ["identity", "append123"], "target_index": 1})
+        import time
+        d = {}
+        for _ in range(100):
+            time.sleep(0.1)
+            d = self._get(f"/api/jobs/{job['id']}")
+            if d["status"] in ("found", "exhausted", "error", "stopped"):
+                break
+        self.assertEqual(d["status"], "found")
+        self.assertEqual(len(d["targets"]), 1)
+        self.assertEqual(d["result"]["password"], "hunter123")
+
+    def test_crack_target_index_out_of_range_is_400(self):
+        import urllib.error
+        text = "\n".join(t.to_22000() for t in demo_targets())
+        with self.assertRaises(urllib.error.HTTPError) as cm:
+            self._post("/api/crack", {
+                "hash": {"text": text}, "mode": "wordlist",
+                "words": ["hunter"], "rules": ["identity"], "target_index": 99})
+        self.assertEqual(cm.exception.code, 400)
+
+
 if __name__ == "__main__":
     unittest.main()

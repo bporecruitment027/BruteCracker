@@ -59,6 +59,11 @@ Manual only: `workflow_dispatch` — Actions tab → *Build Android APK* → Run
 
 - Same inputs (22000/22001/16800, .hccapx, .pcap/.pcapng), wordlist rules,
   chunked brute force with start/limit resume, benchmark.
+- Files are picked via the system picker and read natively in Java (large
+  captures fine — no base64 through the WebView). After **Inspect**, tap
+  "🎯 Crack only this one" on a handshake card to target a single detected
+  handshake when a capture contains several (default: crack all, grouped
+  by ESSID).
 - `assets/www/` is a copy of `../static/` — if you change the web UI, re-copy
   and re-apply the small bridge changes in `app-android.js` (search for
   `AndroidBridge`) plus the relative asset paths in `index.html`.
