@@ -372,7 +372,7 @@ public final class Pcap {
             t.rawPmk = rawPmk;
             if (t.essid.length == 0) {
                 t.notes.add("ESSID not seen in capture for this BSSID - "
-                        "supply the SSID to crack a PMKID");
+                        + "supply the SSID to crack a PMKID");
             }
             result.targets.add(t);
         }
@@ -422,7 +422,7 @@ public final class Pcap {
                 }
                 if (t.essid.length == 0) {
                     t.notes.add("ESSID not seen in capture for this BSSID - "
-                            "supply the SSID to crack this handshake");
+                            + "supply the SSID to crack this handshake");
                 }
                 result.targets.add(t);
             }
