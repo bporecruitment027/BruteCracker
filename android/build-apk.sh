@@ -57,7 +57,6 @@ echo "== [1/5] compile + link resources"
   --min-sdk-version "$MID_SDK" \
   --target-sdk-version "$TARGET_SDK" \
   --auto-add-overlay \
-  --asset-dir "$ROOT/assets" \
   "$BUILD/res.zip"
 
 echo "== [2/5] compile Java sources"
@@ -68,9 +67,9 @@ javac -source 11 -target 11 -encoding UTF-8 \
 echo "== [3/5] dex + package assets"
 jar --create --file "$BUILD/classes.jar" -C "$BUILD/classes" .
 "$D8" --lib "$ANDROID_JAR" --output "$BUILD/dex" "$BUILD/classes.jar"
-python3 - "$BUILD/app-base.apk" "$BUILD/dex/classes.dex" "$BUILD/app-unaligned.apk" << 'PYEOF'
-import sys, zipfile
-base, dex, out = sys.argv[1:4]
+python3 - "$BUILD/app-base.apk" "$BUILD/dex/classes.dex" "$ROOT/assets" "$BUILD/app-unaligned.apk" << 'PYEOF'
+import os, sys, zipfile
+base, dex, assets_dir, out = sys.argv[1:5]
 # Preserve each aapt2 entry's compression type exactly. resources.arsc MUST
 # stay STORED (uncompressed) or Android rejects the package at install time.
 with zipfile.ZipFile(base) as zin, zipfile.ZipFile(out, "w") as zout:
@@ -78,7 +77,7 @@ with zipfile.ZipFile(base) as zin, zipfile.ZipFile(out, "w") as zout:
         with zin.open(item) as fh:
             data = fh.read()
         zi = zipfile.ZipInfo(item.filename, date_time=item.date_time)
-        zi.compress_type = item.compress_type
+        zi.compress_type = zipfile.ZIP_STORED if item.filename == "resources.arsc" else item.compress_type
         zi.external_attr = item.external_attr
         zout.writestr(zi, data)
     with open(dex, "rb") as fh:
@@ -86,6 +85,14 @@ with zipfile.ZipFile(base) as zin, zipfile.ZipFile(out, "w") as zout:
     dzi = zipfile.ZipInfo("classes.dex")
     dzi.compress_type = zipfile.ZIP_DEFLATED
     zout.writestr(dzi, dex_data)
+    for root, _dirs, files in os.walk(assets_dir):
+        for name in sorted(files):
+            full = os.path.join(root, name)
+            arc = os.path.relpath(full, assets_dir)
+            azi = zipfile.ZipInfo(os.path.join("assets", arc))
+            azi.compress_type = zipfile.ZIP_DEFLATED
+            with open(full, "rb") as fh:
+                zout.writestr(azi, fh.read())
 PYEOF
 
 echo "== [4/5] align + sign (debug key)"
