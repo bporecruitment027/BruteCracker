@@ -1,0 +1,45 @@
+name: Build Android APK
+
+# Builds a debug-signed, installable APK and uploads it as a workflow artifact.
+# Trigger manually (Actions tab -> Build Android APK -> Run workflow) or on
+# pushes that touch the Android app.
+on:
+  workflow_dispatch:
+  push:
+    branches: [arena/16570ebd-brutecracker, main]
+    paths:
+      - "android/**"
+      - ".github/workflows/build-apk.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install platform + build-tools
+        run: |
+          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Build APK
+        run: bash android/build-apk.sh
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: brutecracker-apk
+          path: android/dist/brutecracker.apk
+          if-no-files-found: error

@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "brutecracker"
+version = "1.0.0"
+description = "Offline WPA/WPA2 passphrase auditing for authorised pentesting: crack PMKID/EAPOL handshakes from hashcat 22000/hashfiles, .hccapx and .pcap/.pcapng captures"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+keywords = ["wpa", "wpa2", "pentest", "wifi", "handshake", "pmkid", "hashcat"]
+dependencies = []
+
+[project.scripts]
+brutecracker = "brutecracker.cli:main"
+
+[tool.setuptools]
+packages = ["brutecracker", "examples"]
+
+[tool.setuptools.package-data]
+brutecracker = []

@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BruteCracker — WPA/WPA2 handshake &amp; hashfile cracking (authorised testing)</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <div class="logo">🔓 Brute<span>Cracker</span></div>
+  <span class="badge">WPA / WPA2-PSK · PMKID + EAPOL</span>
+  <span class="badge" id="versionBadge">offline · nothing leaves this machine</span>
+  <div class="spacer"></div>
+  <button id="benchmarkBtn" type="button">⚡ Benchmark CPU</button>
+  <button id="demoBtn" type="button">Load demo (synthetic)</button>
+</header>
+
+<div class="warn">⚠️ <strong>Authorised pentesting only.</strong> Use this only on networks you own or have
+written permission to assess. It cracks captures you already made — it does not capture traffic or deauthenticate clients.</div>
+
+<main>
+  <!-- STEP 1 · target -->
+  <section class="card">
+    <h2><span class="step">1</span>Captured handshake / hashfile</h2>
+    <p class="hint">Paste hashcat mode-22000/22001/16800 lines, or upload a hashfile,
+      <code>.hccapx</code>, or a monitor-mode <code>.pcap</code>/<code>.pcapng</code> capture.</p>
+
+    <div class="tabs">
+      <button type="button" id="tabPaste" class="active">Paste text</button>
+      <button type="button" id="tabFile">Upload file</button>
+    </div>
+
+    <div id="panePaste">
+      <textarea id="hashText" rows="6" placeholder="WPA*01*4d4fe7aac3a2cecab195321ceb99a7d0*fc690c158264*f4747f87f9f4*686173686361742d6573736964***02"></textarea>
+    </div>
+    <div id="paneFile" class="hidden">
+      <div class="dropzone" id="dropzone">Drag &amp; drop a file here, or click to browse<br>
+        <span class="small">.22000 · .16800 · .hccapx · .cap · .pcap · .pcapng</span></div>
+      <input type="file" id="hashFile" class="hidden" accept=".txt,.22000,.hc22000,.16800,.hccapx,.cap,.pcap,.pcapng">
+      <div class="small muted" id="hashFileName"></div>
+    </div>
+
+    <label for="ssidOverride">SSID override (only needed if a capture has no beacons / hidden SSID)</label>
+    <input type="text" id="ssidOverride" placeholder="e.g. TestNet">
+    <label style="color:var(--text);display:flex;gap:7px;align-items:center;margin-top:10px">
+      <input type="checkbox" id="rawPmk"> Candidates are raw PMKs (64 hex chars) — hashcat mode 22001, skips PBKDF2
+    </label>
+
+    <div class="row">
+      <button type="button" id="inspectBtn" class="primary">Inspect target</button>
+      <button type="button" id="exportBtn" disabled>Export as 22000 ↓</button>
+      <span class="spacer"></span>
+      <span class="small muted" id="inspectSummary"></span>
+    </div>
+    <div id="inspectError"></div>
+    <div id="targets"></div>
+  </section>
+
+  <!-- STEP 2 · attack -->
+  <section class="card">
+    <h2><span class="step">2</span>Attack</h2>
+    <div class="mode">
+      <button type="button" id="modeWordlist" class="active">📖 Wordlist</button>
+      <button type="button" id="modeBrute">🔨 Brute force</button>
+    </div>
+
+    <div id="wordlistPane">
+      <label for="wordlistFile">Wordlist file</label>
+      <input type="file" id="wordlistFile" accept=".txt,.lst,.dic">
+      <div class="small muted" id="wordlistName"></div>
+      <label>Mutation rules <span class="muted">(applied to each word — like hashcat rules)</span></label>
+      <div class="rules" id="rulesBox"></div>
+      <p class="hint" style="margin-top:8px">Tip: <code>append_digits</code> = word, word0…word9, word00…word99.
+        <code>identity</code> alone = plain dictionary attack.</p>
+    </div>
+
+    <div id="brutePane" class="hidden">
+      <div class="grid3">
+        <div>
+          <label for="charset">Charset</label>
+          <select id="charset">
+            <option value="digits" selected>digits (0-9)</option>
+            <option value="lower">lowercase a-z</option>
+            <option value="lower_digits">lowercase + digits</option>
+            <option value="upper">UPPERCASE A-Z</option>
+            <option value="alpha">a-z A-Z</option>
+            <option value="alnum">a-z A-Z 0-9</option>
+            <option value="printable">all printable</option>
+          </select>
+        </div>
+        <div>
+          <label for="minLen">Min length (≥ 8)</label>
+          <input type="number" id="minLen" value="8" min="8" max="63">
+        </div>
+        <div>
+          <label for="maxLen">Max length (≤ 63)</label>
+          <input type="number" id="maxLen" value="8" min="8" max="63">
+        </div>
+      </div>
+      <div class="grid2">
+        <div>
+          <label for="bruteStart">Start offset (0 = beginning)</label>
+          <input type="number" id="bruteStart" value="0" min="0">
+        </div>
+        <div>
+          <label for="bruteLimit">Max candidates this run (0 = all remaining)</label>
+          <input type="number" id="bruteLimit" value="100000" min="0">
+        </div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <span class="small muted">Quick chunk:</span>
+        <button type="button" class="chunk-preset" data-limit="10000">First 10k</button>
+        <button type="button" class="chunk-preset" data-limit="100000">First 100k</button>
+        <button type="button" class="chunk-preset" data-limit="1000000">First 1M</button>
+        <button type="button" class="chunk-preset" data-limit="0">Whole space</button>
+      </div>
+      <p class="hint" id="bruteEstimate" style="margin-top:8px"></p>
+      <div class="row" style="margin-top:0">
+        <button type="button" id="demoBruteBtn">▶ Demo: find an 8-digit password (00001234) — finishes in seconds</button>
+      </div>
+      <p class="hint">Brute force enumerates from the first charset character upward
+        (<span class="mono">00000000, 00000001, …</span>), so it only finds passwords that are
+        early in that ordering. Wordlist + rules is the practical attack for real passphrases.</p>
+    </div>
+
+    <div class="row">
+      <button type="button" id="startBtn" class="primary" disabled>▶ Start cracking</button>
+      <button type="button" id="stopBtn" class="danger hidden">■ Stop</button>
+    </div>
+    <div id="crackError"></div>
+
+    <div id="runPane" class="hidden">
+      <div class="progress" id="progressBar"><div></div></div>
+      <div class="stats">
+        <div class="stat"><b id="stTried">0</b><span>tried</span></div>
+        <div class="stat"><b id="stRate">0/s</b><span>speed</span></div>
+        <div class="stat"><b id="stElapsed">0s</b><span>elapsed</span></div>
+        <div class="stat"><b id="stEta">—</b><span>ETA</span></div>
+      </div>
+      <div id="foundBox"></div>
+      <div class="small muted mono" id="stCurrent">trying: —</div>
+      <div class="row hidden" id="resumeRow">
+        <button type="button" id="resumeBtn" class="primary">▶ Run next chunk</button>
+        <span class="small muted" id="resumeHint"></span>
+      </div>
+      <label>Log</label>
+      <div id="log"></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  PBKDF2-HMAC-SHA1 ×4096 runs per candidate, so CPU speed limits you to roughly thousands/sec —
+  for multi-million-word lists export the 22000 file above and use hashcat on a GPU.
+  Handshakes are paired from your capture (M1+M2, M2+M3, M3+M4) and PMKIDs are read from M1;
+  the checker speaks WPA (MD5 MIC) and WPA2 (SHA1 MIC). WPA3-SAE handshakes are not crackable this way.
+</footer>
+
+<script src="/app.js"></script>
+</body>
+</html>
