@@ -65,7 +65,8 @@ javac -source 11 -target 11 -encoding UTF-8 \
   -cp "$ANDROID_JAR" -d "$BUILD/classes" @"$BUILD/sources.txt"
 
 echo "== [3/5] dex + package assets"
-"$D8" --lib "$ANDROID_JAR" --output "$BUILD/dex" "$BUILD/classes"
+jar --create --file "$BUILD/classes.jar" -C "$BUILD/classes" .
+"$D8" --lib "$ANDROID_JAR" --output "$BUILD/dex" "$BUILD/classes.jar"
 python3 - "$BUILD/app-base.apk" "$BUILD/dex/classes.dex" "$ROOT/assets" "$BUILD/app-unaligned.apk" << 'PYEOF'
 import os, sys, zipfile
 base, dex, assets_dir, out = sys.argv[1:5]
