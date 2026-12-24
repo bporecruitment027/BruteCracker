@@ -106,7 +106,9 @@ fi
 
 echo "== [5/5] verify"
 "$APKSIGNER" verify --verbose --print-certs "$DIST/brutecracker.apk" | grep -E "Verified|scheme|Number of signers" || true
-"$AAPT2" dump badging "$DIST/brutecracker.apk" | head -n 3
+"$AAPT2" dump badging "$DIST/brutecracker.apk" > "$BUILD/badging.txt"
+head -n 3 "$BUILD/badging.txt"
+grep -q "^package:" "$BUILD/badging.txt" || { echo "error: aapt2 badging has no package line - APK does not parse"; exit 1; }
 python3 - "$DIST/brutecracker.apk" << 'PYEOF'
 import sys, zipfile
 apk = sys.argv[1]
