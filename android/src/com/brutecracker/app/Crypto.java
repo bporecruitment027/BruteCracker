@@ -1,7 +1,6 @@
 package com.brutecracker.app;
 
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.Arrays;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -165,7 +164,7 @@ public final class Crypto {
     }
 
     public static boolean verifyPmkid(byte[] pmk, byte[] pmkid, byte[] macAp, byte[] macSta) {
-        return MessageDigest.isEqual(pmkidFor(pmk, macAp, macSta), pmkid);
+        return Hex.bytesEqual(pmkidFor(pmk, macAp, macSta), pmkid);
     }
 
     public static boolean verifyEapol(byte[] pmk, byte[] macAp, byte[] macSta,
@@ -184,7 +183,7 @@ public final class Crypto {
         }
         byte[] ptk = derivePtk(pmk, macAp, macSta, externalNonce, inner);
         byte[] calc = computeMic(ptk, zeroMic(eapolFrame), kv);
-        return MessageDigest.isEqual(calc, mic);
+        return Hex.bytesEqual(calc, mic);
     }
 
     /** Build a synthetic EAPOL-Key frame (demos/tests parity with crypto.py). */

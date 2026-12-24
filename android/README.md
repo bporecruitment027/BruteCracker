@@ -49,6 +49,8 @@ Manual only: `workflow_dispatch` — Actions tab → *Build Android APK* → Run
 
 ## Notes / differences from the web app
 
+- Requires Android 5.0 (API 21) or newer.
+
 - Same inputs (22000/22001/16800, .hccapx, .pcap/.pcapng), wordlist rules,
   chunked brute force with start/limit resume, benchmark.
 - `assets/www/` is a copy of `../static/` — if you change the web UI, re-copy

@@ -47,6 +47,15 @@ public final class Hex {
         return sb.toString();
     }
 
+    /** Constant-time byte equality (avoids MessageDigest.isEqual, API 26+). */
+    public static boolean bytesEqual(byte[] a, byte[] b) {
+        if (a == null || b == null) return a == b;
+        if (a.length != b.length) return false;
+        int diff = 0;
+        for (int i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+        return diff == 0;
+    }
+
     /** Unsigned lexicographic comparison (matches Python bytes ordering). */
     public static int compareUnsigned(byte[] a, byte[] b) {
         int n = Math.min(a.length, b.length);

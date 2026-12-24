@@ -1,7 +1,6 @@
 package com.brutecracker.app;
 
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -45,7 +44,7 @@ public final class Engine {
         List<Target> pmkKind = grouped.get("");
         if (pmkKind != null) {
             for (Target t : pmkKind) {
-                if (candPmk != null && MessageDigest.isEqual(candPmk, t.pmkHex)) return t;
+                if (candPmk != null && Hex.bytesEqual(candPmk, t.pmkHex)) return t;
             }
         }
         for (Map.Entry<String, List<Target>> entry : grouped.entrySet()) {
